@@ -344,7 +344,7 @@ LRESULT CALLBACK viewer_frame(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_STYLECHANGED:
-        if (wp == GWL_STYLE) {
+        if (static_cast<INT_PTR>(wp) == GWL_STYLE) {
             InvalidateRect(GetDlgItem(window, fullscreen_id), nullptr, FALSE);
         }
         break;
