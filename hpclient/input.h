@@ -15,4 +15,5 @@ struct CursorImage
 
 void queue_input(const uint8_t* bytes, size_t size);
 bool update_cursor(HWND hwnd, CursorImage image);
+void toggle_fullscreen(HWND hwnd);
 bool handle_input(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, const D3D11_VIEWPORT& vp);

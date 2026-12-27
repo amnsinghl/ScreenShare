@@ -1,3 +1,4 @@
+#include <windows.h>
 #include <winver.h>
 #include "resource.h"
 #include "version.h"
@@ -5,6 +6,30 @@
 #pragma code_page(65001)
 
 IDI_APP_ICON ICON "hpclient.ico"
+
+IDD_CONNECT DIALOGEX 0, 0, 286, 197
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Screen Sharing"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Connect to a Mac", -1, 14, 13, 210, 12
+    LTEXT "Use the address shown in the Mac's Screen Sharing settings.", -1, 14, 29, 258, 12
+    LTEXT "&Mac address:", -1, 14, 52, 67, 11
+    EDITTEXT IDC_MAC_HOST, 85, 49, 117, 14, ES_AUTOHSCROLL
+    LTEXT "P&ort:", -1, 207, 52, 22, 11
+    EDITTEXT IDC_MAC_PORT, 230, 49, 42, 14, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT "&Username:", -1, 14, 73, 67, 11
+    EDITTEXT IDC_MAC_USER, 85, 70, 187, 14, ES_AUTOHSCROLL
+    LTEXT "&Password:", -1, 14, 94, 67, 11
+    EDITTEXT IDC_MAC_PASSWORD, 85, 91, 187, 14, ES_PASSWORD | ES_AUTOHSCROLL
+    CONTROL "Save password in Windows Credential Manager", IDC_REMEMBER_PASSWORD, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 85, 110, 187, 12
+    LTEXT "", IDC_PASSWORD_HINT, 85, 125, 187, 10
+    LTEXT "&Video decoder:", -1, 14, 146, 67, 11
+    COMBOBOX IDC_DECODER, 85, 142, 91, 70, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    CONTROL "View &only", IDC_VIEW_ONLY, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 188, 145, 84, 12
+    PUSHBUTTON "Cancel", IDCANCEL, 157, 173, 54, 15
+    DEFPUSHBUTTON "Connect", IDOK, 218, 173, 54, 15
+END
 
 VS_VERSION_INFO VERSIONINFO
     FILEVERSION     HPCLIENT_VERSION_MAJOR,HPCLIENT_VERSION_MINOR,HPCLIENT_VERSION_PATCH,HPCLIENT_VERSION_TWEAK

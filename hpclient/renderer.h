@@ -28,6 +28,7 @@ class Renderer
     ~Renderer();
     HRESULT init(HWND window, HwDec mode);
     HRESULT draw(HWND window, const AVFrame& frame);
+    void set_actual_size(bool actual) { actualSize = actual; }
     const D3D11_VIEWPORT& viewport() const
     {
         return vp;
@@ -49,6 +50,7 @@ class Renderer
     CUgraphicsResource registered[3] = {};
     bool interopFailed = false;
     bool useQsv = false;
+    bool actualSize = false;
     template <class T> using Ptr = Microsoft::WRL::ComPtr<T>;
     Ptr<ID3D11Device> device;
     Ptr<ID3D11DeviceContext> context;

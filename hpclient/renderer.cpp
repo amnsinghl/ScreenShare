@@ -130,7 +130,7 @@ HRESULT Renderer::init(HWND window, HwDec mode)
     }
     Ptr<IDXGIFactory> swapFactory;
     CHECK_HR(swap->GetParent(IID_PPV_ARGS(&swapFactory)));
-    CHECK_HR(swapFactory->MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER));
+    CHECK_HR(swapFactory->MakeWindowAssociation(GetAncestor(window, GA_ROOT), DXGI_MWA_NO_ALT_ENTER));
     Ptr<ID3DBlob> code, errors;
     auto compile = [&](const char* entry, const char* profile)
     {
@@ -416,9 +416,13 @@ HRESULT Renderer::draw(HWND window, const AVFrame& f)
                      0,
                      0};
     context->UpdateSubresource(constants.Get(), 0, nullptr, color, 0, 0);
-    float scale = std::min(float(width) / frameW, float(height) / frameH);
-    float w = frameW * scale, h = frameH * scale;
-    vp = {(width - w) / 2, (height - h) / 2, w, h, 0, 1};
+    if (actualSize) {
+        vp = {float((width - frameW) / 2), float((height - frameH) / 2), float(frameW), float(frameH), 0, 1};
+    } else {
+        float scale = std::min(float(width) / frameW, float(height) / frameH);
+        float w = frameW * scale, h = frameH * scale;
+        vp = {(width - w) / 2, (height - h) / 2, w, h, 0, 1};
+    }
     context->RSSetViewports(1, &vp);
     context->OMSetRenderTargets(1, target.GetAddressOf(), nullptr);
     const float black[] = {0, 0, 0, 1};

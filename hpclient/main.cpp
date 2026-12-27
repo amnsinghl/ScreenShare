@@ -40,6 +40,7 @@ extern "C"
 #include "input.h"
 #include "clipboard.h"
 #include "resource.h"
+#include "ui.h"
 #include "templates.h"
 #include "dh_vector.h"
 
@@ -769,6 +770,9 @@ struct SharedState
 };
 static SharedState g_sh;
 static Renderer g_renderer;
+static constexpr UINT WM_VIEWER_STATUS = WM_APP + 7;
+static std::mutex statusMutex;
+static std::string viewerStatus;
 
 static void update_window_title(const char* status)
 {
@@ -776,9 +780,11 @@ static void update_window_title(const char* status)
     {
         return;
     }
-    char buf[256];
-    snprintf(buf, sizeof buf, "HP Screen Sharing - %s", status);
-    SetWindowTextA(g_sh.hwnd, buf);
+    {
+        std::lock_guard<std::mutex> lock(statusMutex);
+        viewerStatus = status;
+    }
+    PostMessageW(g_sh.hwnd, WM_VIEWER_STATUS, 0, 0);
 }
 
 static std::thread start_media(SOCKET control, const MediaParams& mp)
@@ -1567,7 +1573,7 @@ static void sync_clipboard(HWND hwnd) {
 static SIZE display_size(HWND hwnd)
 {
     RECT rc{};
-    if (IsIconic(hwnd) || !GetClientRect(hwnd, &rc))
+    if (IsIconic(GetAncestor(hwnd, GA_ROOT)) || !GetClientRect(hwnd, &rc))
     {
         return {};
     }
@@ -2128,6 +2134,30 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     switch (msg)
     {
+    case WM_VIEWER_STATUS: {
+        std::string status;
+        {
+            std::lock_guard<std::mutex> lock(statusMutex);
+            status = viewerStatus;
+        }
+        int length = MultiByteToWideChar(CP_UTF8, 0, status.c_str(), -1, nullptr, 0);
+        if (length > 0) {
+            std::wstring text(length, L'\0');
+            MultiByteToWideChar(CP_UTF8, 0, status.c_str(), -1, text.data(), length);
+            set_viewer_status(hwnd, text.c_str());
+        }
+        return 0;
+    }
+    case WM_VIEWER_ACTUAL_SIZE:
+        g_renderer.set_actual_size(wp != 0);
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    case WM_MOUSEACTIVATE:
+        if (hwnd != GetAncestor(hwnd, GA_ROOT)) {
+            SetFocus(hwnd);
+            return MA_ACTIVATE;
+        }
+        break;
     case WM_CLIPBOARDUPDATE:
     case WM_REMOTE_CLIPBOARD:
         sync_clipboard(hwnd);
@@ -2195,7 +2225,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             std::lock_guard<std::mutex> lock(g_sh.frameMutex);
             frame = g_sh.frame;
         }
-        if (frame && !renderFailed && !IsIconic(hwnd))
+        if (frame && !renderFailed && !IsIconic(GetAncestor(hwnd, GA_ROOT)))
         {
             HRESULT hr = g_renderer.draw(hwnd, *frame);
             if (FAILED(hr))
@@ -2219,7 +2249,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
     case WM_CLOSE:
-        DestroyWindow(hwnd);
+        DestroyWindow(GetAncestor(hwnd, GA_ROOT));
         return 0;
     case WM_DESTROY:
         g_stop = true;
@@ -2232,6 +2262,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 static void usage()
 {
     printf("usage: hpclient.exe <host> [port] -u <user> -p <password> [options]\n"
+           "  Run without arguments to open the connection window.\n"
            "  Control mode requests the window size on supported Macs (800x600 to 3840x2160).\n"
            "  --observe          view without sending mouse or keyboard input\n"
            "  --hwdec MODE       auto (default), nvdec, qsv (Intel oneVPL), software,\n"
@@ -2343,10 +2374,24 @@ static int run_app(const std::vector<std::string>& args, HINSTANCE hInstance, in
     bool observe = false;
     bool clipboard = false;
     HwDec& hwdec = g_sh.hwdec;
-    if (args.size() < 2)
-    {
-        usage();
-        return 2;
+    const bool graphical = args.size() == 1;
+    if (graphical) {
+        // Set DPI awareness before creating the connection dialog, the first window.
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        ConnectionSettings settings;
+        INT_PTR result = prompt_connection(hInstance, settings);
+        if (result != IDOK) {
+            if (result == -1) {
+                MessageBoxW(nullptr, L"The connection window could not be opened.", L"Screen Sharing", MB_OK | MB_ICONERROR);
+            }
+            return result == -1 ? 1 : 0;
+        }
+        host = std::move(settings.host);
+        user = std::move(settings.user);
+        pass = std::move(settings.password);
+        port = settings.port;
+        observe = settings.observe;
+        parse_hwdec(settings.decoder.c_str(), hwdec);
     }
     for (size_t i = 1; i < args.size(); ++i)
     {
@@ -2427,7 +2472,7 @@ static int run_app(const std::vector<std::string>& args, HINSTANCE hInstance, in
     }
 
     // Use physical pixels for the remote display, D3D viewport and mouse on every monitor.
-    if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2))
+    if (!graphical && !SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2))
     {
         VLOG("[window] could not enable per-monitor DPI awareness (%lu)\n", GetLastError());
     }
@@ -2440,10 +2485,19 @@ static int run_app(const std::vector<std::string>& args, HINSTANCE hInstance, in
     wc.hIconSm = static_cast<HICON>(LoadImageW(hInstance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
                                                GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+    if (graphical) {
+        wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    }
     wc.lpszClassName = L"HpClientWnd";
     RegisterClassExW(&wc);
-    g_sh.hwnd = CreateWindowExW(0, wc.lpszClassName, L"HP Screen Sharing", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+    HWND frame;
+    if (graphical) {
+        frame = create_viewer_frame(hInstance, wc.hIcon, wc.hIconSm, wc.lpszClassName, g_sh.hwnd);
+    } else {
+        frame = CreateWindowExW(0, wc.lpszClassName, L"HP Screen Sharing", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                                 CW_USEDEFAULT, 1280, 800, nullptr, nullptr, wc.hInstance, nullptr);
+        g_sh.hwnd = frame;
+    }
     if (!g_sh.hwnd)
     {
         LOG("CreateWindow failed\n");
@@ -2453,7 +2507,10 @@ static int run_app(const std::vector<std::string>& args, HINSTANCE hInstance, in
     if (FAILED(hr))
     {
         LOG("[d3d11] init failed 0x%08lx\n", (unsigned long)hr);
-        DestroyWindow(g_sh.hwnd);
+        if (graphical) {
+            MessageBoxW(frame, L"Direct3D could not start the viewer.", L"Screen Sharing", MB_OK | MB_ICONERROR);
+        }
+        DestroyWindow(frame);
         return 1;
     }
     if (hwdec != HwDec::Software && !ffmpeg_backend(hwdec) && !g_renderer.cudaDevice() && !g_renderer.qsvDevice())
@@ -2464,13 +2521,19 @@ static int run_app(const std::vector<std::string>& args, HINSTANCE hInstance, in
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
     {
         LOG("WSAStartup failed\n");
-        DestroyWindow(g_sh.hwnd);
+        if (graphical) {
+            MessageBoxW(frame, L"Windows networking could not start.", L"Screen Sharing", MB_OK | MB_ICONERROR);
+        }
+        DestroyWindow(frame);
         return 1;
     }
     LOG("[d3d11] renderer ready\n");
-    ShowWindow(g_sh.hwnd, nCmdShow);
+    ShowWindow(frame, nCmdShow);
+    if (graphical) {
+        SetFocus(g_sh.hwnd);
+    }
 
-    std::thread ctrl(ctrl_thread_fn, host, port, user, pass, observe, clipboard);
+    std::thread ctrl(ctrl_thread_fn, std::move(host), port, std::move(user), std::move(pass), observe, clipboard);
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0)

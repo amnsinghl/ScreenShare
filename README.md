@@ -42,6 +42,15 @@ Enable Screen Sharing on a Mac that supports High Performance sessions and
 allow access for your macOS account. The client needs TCP port `5900` by
 default and the UDP video port negotiated during session setup.
 
+Double-click `hpclient.exe` to open the connection window. It remembers the
+last address, port, username, and connection options. To reuse a password,
+choose **Save password in Windows Credential Manager**. Only the matching
+address, port, and username can reuse that password. The viewer toolbar has
+**Fit**, **Actual Size** (one remote pixel per local pixel), **Full Screen**,
+and **Disconnect** controls. The launcher defaults to the Direct3D 11 decoder.
+
+### Connect from the command line
+
 Replace `mac.local` and `alice` with the Mac's hostname or IP address and
 your account name. This example starts in view-only mode.
 

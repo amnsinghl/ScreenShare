@@ -222,8 +222,9 @@ static void send_key(uint32_t symbol, bool down)
     queue_input(packet, sizeof packet);
 }
 
-static void toggle_fullscreen(HWND hwnd)
+void toggle_fullscreen(HWND hwnd)
 {
+    hwnd = GetAncestor(hwnd, GA_ROOT);
     static WINDOWPLACEMENT saved{sizeof(WINDOWPLACEMENT)};
     LONG style = GetWindowLongW(hwnd, GWL_STYLE);
     constexpr UINT flags = SWP_FRAMECHANGED | SWP_NOOWNERZORDER | SWP_NOACTIVATE;

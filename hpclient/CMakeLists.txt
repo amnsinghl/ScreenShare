@@ -36,6 +36,7 @@ add_executable(hpclient WIN32
     media.cpp
     qsv.cpp
     renderer.cpp
+    ui.cpp
     hpclient.rc
 )
 
@@ -44,7 +45,7 @@ target_compile_definitions(hpclient PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
 target_compile_options(hpclient PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_include_directories(hpclient PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${FFMPEG_INCLUDE_DIRS} ${FFNVCODEC_INCLUDE_DIR} ${VPL_INCLUDE_DIR})
 target_link_directories(hpclient PRIVATE ${FFMPEG_LIBRARY_DIRS})
-target_link_libraries(hpclient PRIVATE ws2_32 bcrypt ole32 shell32 user32 gdi32 d3d11 dxgi d3dcompiler
+target_link_libraries(hpclient PRIVATE ws2_32 bcrypt ole32 shell32 user32 gdi32 advapi32 d3d11 dxgi d3dcompiler
     OpenSSL::Crypto ZLIB::ZLIB ${FFMPEG_LIBRARIES})
 
 enable_testing()
